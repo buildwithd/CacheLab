@@ -1,161 +1,93 @@
-# LRU Cache Visualizer and Performance Analyzer
+# CacheLab
 
-A browser-based **Design and Analysis of Algorithms (DAA)** project that visualizes the Least Recently Used (LRU) cache replacement algorithm and compares its performance with Least Frequently Used (LFU).
+**An interactive laboratory for understanding cache behavior, eviction decisions and workload-dependent performance.**
 
-## Overview
+> A cache policy is only as good as the workload it serves.
 
-Caching improves performance by storing frequently or recently accessed data for faster retrieval. When a cache reaches its maximum capacity, a replacement policy determines which entry should be removed.
+CacheLab makes the internal behavior of replacement policies visible. Instead of presenting a single hit-rate number, it aims to help developers understand why cache policies succeed or fail under different access patterns.
 
-This project demonstrates how the LRU algorithm works using a **HashMap and Doubly Linked List**. It provides an interactive interface to perform cache operations, visualize changes in recency order, and analyze cache hit rates across different capacities.
+**Status:** Working browser-based prototype; trace-driven diagnostics are in development planning. No hosted release yet.
 
-## Features
+## What is implemented
 
-- **Interactive LRU Cache:** Perform GET and PUT operations.
-- **Adjustable Capacity:** Set cache capacity between 1 and 12.
-- **Visual Cache Representation:** View entries ordered from Most Recently Used (MRU) to Least Recently Used (LRU).
-- **Step-by-Step Explanation:** Understand how each operation changes the cache.
-- **Operation History:** Review previous operations and their results.
-- **Statistics Dashboard:** Monitor hits, misses, evictions, and hit rate.
-- **Demonstration Mode:** Run a predefined sequence of cache operations.
-- **Performance Analyzer:** Compare LRU and LFU across multiple cache capacities.
-- **Results Table and Bar Chart:** Compare the performance of both replacement policies.
-- **Input Validation:** Handle invalid capacities, empty keys, and empty values.
-- **Responsive Interface:** Use the application in a modern web browser.
+- Interactive LRU cache with GET and PUT operations, adjustable capacity (1–12), and MRU-to-LRU visualization.
+- A hash map and doubly linked list implement the LRU policy.
+- Step-by-step operation explanations, history, hits, misses and evictions.
+- A reproducible demonstration and workload generator.
+- A cache-aside simulator comparing LRU and a simplified LFU policy across capacities, using charts and tables.
+- Input validation and a browser-based interface without a backend or build step.
 
-## Technologies Used
+## Engineering direction: explainable cache experiments
 
-- **HTML5** — Page structure
-- **CSS3** — Styling and responsive layout
-- **JavaScript (ES2015+)** — Cache algorithms, simulations, and interface interactions
-- **JavaScript Map** — Average constant-time key lookup
-- **Doubly Linked List** — Maintains the recency order
-- **SVG** — Renders the performance comparison chart
+Conventional comparison charts establish which policy has a higher hit rate. CacheLab's proposed focus is explaining the conditions that produce that result.
 
-## Project Structure
+**Planned — not yet implemented:**
 
-```text
-LRU-Cache-Visualizer/
-├── index.html
-├── style.css
-├── app.js
-└── README.md
+| Capability | Engineering purpose |
+| --- | --- |
+| Workload composer | Generate sequential scans, recurring hot sets, bursts and abrupt popularity changes with deterministic seeds. |
+| Policy timeline | Annotate individual misses, evictions and changes in workload phase. |
+| Counterfactual replay | Compare baseline and alternate policies against an identical trace; highlight requests where their outcomes diverge. |
+| Failure-case explorer | Identify scan pollution, frequency staleness and capacity pressure using controlled examples. |
+| Cost-aware experiments | Estimate miss penalties and memory trade-offs under explicitly configured assumptions. |
+| Experiment export | Produce a reproducible report containing trace, seed, settings and per-policy metrics. |
+
+The intended contribution is an accessible, explainable workflow for studying policy behavior, not a claim to have invented caching or a new eviction algorithm.
+
+## Architecture today
+
+```mermaid
+flowchart LR
+    A[Interactive operations] --> B[LRU engine]
+    C[Request sequence] --> D[Trace simulator]
+    D --> E[LRU]
+    D --> F[Simplified LFU]
+    B --> G[State and history]
+    E --> H[Comparison metrics]
+    F --> H
+    G --> I[Browser visualization]
+    H --> I
 ```
 
-## How to Run
+The interactive mode leaves a GET miss unfilled; the workload analyzer uses cache-aside behavior and inserts an entry on a miss. LRU uses a Map for lookup and a doubly linked list for recency. The LFU comparator evicts the least frequent entry, breaking ties by recency.
 
-No backend, database, package installation, or build process is required.
+| Operation | Average time | Space |
+| --- | --- | --- |
+| LRU GET / PUT | O(1) | O(C) total cache |
+| Simplified LFU eviction | O(C) | O(C) total cache |
 
-1. Download or clone the project.
-2. Keep `index.html`, `style.css`, and `app.js` in the same directory.
-3. Open `index.html` in a modern web browser.
-4. Start performing cache operations or use the demonstration and performance analyzer.
+C is the cache capacity. These are algorithmic complexity statements, not measured throughput.
 
-Alternatively, open the project folder in Visual Studio Code and use the Live Server extension to launch the application.
+## Run locally
 
-## How It Works
+```bash
+git clone https://github.com/buildwithd/CacheLab.git
+cd CacheLab
+```
 
-### 1. LRU Cache
+Open `index.html` in a modern browser, or serve the directory with a local static server.
 
-The LRU cache uses two data structures:
+```text
+index.html   Interface
+style.css    Layout and styling
+app.js       Cache implementation, simulation and visualization
+```
 
-- **HashMap:** Maps each key to its corresponding cache node.
-- **Doubly Linked List:** Maintains entries in order of recent use.
+Try the predefined demonstration with capacity 3. Its expected result is 3 hits, 2 misses, 2 evictions and a 60% hit rate (GET operations only).
 
-The front of the list represents the most recently used entry, while the end represents the least recently used entry.
+## Validation roadmap
 
-### 2. GET Operation
-
-- If the requested key exists, the operation records a cache hit and moves the entry to the MRU position.
-- If the key does not exist, the operation records a cache miss.
-
-A GET miss does not automatically insert an entry in the interactive cache.
-
-### 3. PUT Operation
-
-- If the key already exists, its value is updated and the entry moves to the MRU position.
-- If the key is new and the cache has available space, the entry is inserted at the MRU position.
-- If the cache is full, the LRU entry is evicted before the new entry is inserted.
-
-### 4. Performance Analysis
-
-The analyzer processes a request sequence across selected cache capacities and compares LRU with a simplified LFU implementation.
-
-It displays hits, misses, evictions, and hit rates in a table and bar chart.
-
-## Algorithmic Complexity
-
-| Operation | Average Time Complexity | Space Complexity |
-|---|---|---|
-| LRU GET | O(1) | — |
-| LRU PUT | O(1) | — |
-| LRU cache storage | — | O(C) |
-| Simplified LFU eviction | O(C) | O(C) |
-| Analyzer for one capacity | Depends on request count and policy | O(C) |
-
-Where **C** is the cache capacity and **M** is the number of requests.
-
-The LRU operations have average O(1) time complexity because the hash map locates nodes and the doubly linked list updates their positions without scanning the list. Hash-map performance can degrade in the worst case.
-
-The simplified LFU implementation scans cached entries to find an eviction candidate, giving it O(C) eviction time.
-
-## Demonstration
-
-The predefined demonstration uses a cache capacity of 3 and exercises:
-
-- Insertions
-- Cache hits and misses
-- Updating an existing entry
-- Eviction of the least recently used entry
-
-The expected final statistics for the demonstration are:
-
-- **Hits:** 3
-- **Misses:** 2
-- **Evictions:** 2
-- **Hit Rate:** 60%
-
-The hit rate is calculated using GET operations.
+- Extract policy engines into independently testable modules.
+- Assert eviction order, capacity bounds and linked-list consistency.
+- Compare all policies against fixed reference traces.
+- Publish reproducible experiments with per-phase hit rate, eviction count and estimated miss cost.
 
 ## Limitations
 
-- The application runs entirely in the browser and does not use a backend or database.
-- Cache keys and values are strings.
-- The analyzer accepts up to 5,000 requests.
-- The LFU implementation is simplified and does not age access frequencies.
-- The application does not simulate network latency or distributed caching.
-- Performance results depend on the request sequence and cache capacity.
+The current analyzer accepts up to 5,000 requests and caches string keys and values. The LFU model is deliberately simplified, with no frequency aging. Network latency, multi-level caches and distributed caching are not modeled. No automated test suite or measured performance benchmark is currently published.
 
-## Future Enhancements
+## Development
 
-- Add FIFO and other cache replacement policies.
-- Implement an optimized LFU algorithm.
-- Allow users to save and load request sequences.
-- Add custom request-pattern generation.
-- Support more detailed performance graphs.
-- Add cache simulation for multiple levels.
-- Introduce automated testing and additional performance benchmarks.
+Developed by **Sudrita Deb** as part of [BuildWithD](https://github.com/buildwithd). Originated as an algorithms course project and is being developed toward an independent engineering tool.
 
-## Learning Outcomes
-
-This project demonstrates:
-
-- Practical implementation of the LRU replacement algorithm.
-- Application of hash maps and doubly linked lists.
-- Analysis of time and space complexity.
-- Visualization of data structure operations.
-- Comparison of cache replacement strategies.
-- Evaluation of algorithm performance using experimental data.
-
-## Author
-
-**Sudrita Deb**
-
-Department of Computer Science and Engineering  
-KIT – Kalaignarkarunanidhi Institute of Technology  
-Coimbatore, Tamil Nadu, India
-
-**Academic Year:** 2026–2027
-
-## License
-
-This project was developed for academic purposes as part of the Design and Analysis of Algorithms course.
+[LinkedIn](https://www.linkedin.com/in/sudrita-deb/)
