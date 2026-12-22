@@ -3,14 +3,117 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LRU Cache Visualizer</title>
+<title>CacheLab · Experiment Studio</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header class="top"><div class="wrap toolbar">
+  <div class="brand"><svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M2 9 15 2 28 9 15 16Z" fill="currentColor"/><path d="m2 15 13 7 13-7M2 22l13 7 13-7"/></svg>CacheLab</div>
+  <span class="product">Experiment Studio</span>
+  <div class="actions">
+    <input hidden id="file" type="file" accept=".json,application/json">
+    <button id="import" data-icon="up">Import</button>
+    <details id="exports"><summary data-icon="down">Export <span aria-hidden="true">⌄</span></summary>
+      <div class="menu"><button id="configJSON">Configuration JSON</button><button id="resultsJSON">Results JSON</button><button id="csv">Comparison CSV</button></div>
+    </details>
+  </div>
+</div></header>
+<nav aria-label="Workspace"><div class="wrap nav">
+  <a href="#overview" data-icon="grid">Overview</a>
+  <a href="#studio" data-icon="tune">Workload Studio</a>
+  <a href="#replay" data-icon="play">Decision Replay</a>
+  <a href="#visualizer" data-icon="stack">Interactive Visualizer</a>
+</div></nav>
+<main class="wrap">
+  <div id="feedback" role="status"></div>
+  <div id="heading">
+    <div><div class="title"><h1 id="name"></h1><select aria-label="Load experiment preset" id="preset"></select></div>
+      <div id="meta"></div></div>
+    <div class="actions"><button id="edit" data-icon="tune">Edit workload</button>
+    <button class="primary" id="rerun" data-icon="play">Run experiment</button></div>
+  </div>
+  <div id="analysis">
+    <div class="workspace">
+      <section id="plot" class="panel">
+        <div class="panelhead"><h2>Rolling hit rate</h2><div id="legend"></div></div>
+        <div id="graph" role="slider" aria-label="Request timeline. Use arrow keys to inspect requests and Enter to open replay." tabindex="0" aria-valuemin="1">
+          <div id="cursor"></div>
+          <div id="tooltip" hidden></div>
+        </div>
+        <div class="key"><span><i></i>Hit</span><span><i></i>Miss</span><span>◆ Eviction difference</span>
+          <button id="inspect">Inspect <span></span> →</button></div>
+      </section>
+      <aside class="panel" id="insights">
+        <div class="panelhead"><h2 data-icon="pulse">Run insights</h2><select id="metric" aria-label="Rank policies by"><option value="rate">Hit rate</option><option value="cost">Est. cost</option><option value="misses">Misses</option><option value="evictions">Evictions</option></select></div>
+        <div id="winner"></div><div id="evidence"></div>
+      </aside>
+    </div>
+    <section id="overview" class="panel">
+      <div class="panelhead"><h2>Policy comparison</h2><span id="baseline"></span></div>
+      <div class="table-wrap" tabindex="0"><table>
+        <thead><tr><th>Policy</th><th>Hit rate</th><th>Δ points</th><th>Hits</th><th>Misses</th><th>Evictions</th><th>Est. cost</th><th>Δ cost</th></tr></thead>
+        <tbody id="overall"></tbody>
+      </table></div>
+      <p id="costNote"></p>
+    </section>
+    <section id="replay" class="panel" hidden>
+      <div class="panelhead"><h2>Decision replay</h2><span id="diffCount"></span></div>
+      <div class="field-row">
+        <button id="prev" aria-label="Previous request">←</button>
+        <input aria-label="Request" id="position" type="range" min="1">
+        <button id="next" aria-label="Next request">→</button>
+        <button id="nextDecision">Next eviction difference</button>
+        <button id="nextDiff">Next hit/miss difference</button>
+      </div>
+      <div aria-live="polite"><strong id="request"></strong><div id="events"></div></div>
+      <details><summary>Full request trace</summary><p id="trace"></p></details>
+    </section>
+    <section class="panel" id="phasePanel">
+      <div class="panelhead"><h2>Phase performance</h2><span>Choose a phase to inspect its first request</span></div>
+      <div class="table-wrap" tabindex="0"><table>
+        <thead><tr><th>Phase</th><th>Policy</th><th>Hit rate</th><th>Hits</th><th>Misses</th><th>Evictions</th><th>Early misses</th><th>Recovery</th><th>Est. cost</th></tr></thead>
+        <tbody id="phaseStats"></tbody>
+      </table></div>
+      <p id="definition"></p>
+    </section>
+  </div>
+  <section id="studio" hidden>
+    <h1>Workload Studio</h1>
+    <p>Compose up to 5,000 requests. Run the draft to replace the active experiment. Exports use the last completed run. Every cache starts empty and carries its contents across phases.</p>
+    <div class="panel">
+    <form id="settings">
+      <div class="field-row">
+        <label>Seed <input id="seed" type="number" value="2024" required></label>
+        <label>Key universe <input id="universe" type="number" value="12" required></label>
+        <label>Capacity <input id="capacity" type="number" value="2" required></label>
+        <label>Window <input id="windowSize" type="number" value="5" required></label>
+      </div>
+      <h2>Workload phases</h2><div id="phases"></div>
+      <div class="field-row">
+        <button class="btn ghost" type="button" id="addPhase">+ Add phase</button>
+        <button class="btn ghost" type="button" id="example">Load A A B C A example</button>
+      </div>
+      <fieldset class="caps"><legend>Policies · first checked from the left is the baseline</legend>
+        <label><input type="checkbox" name="policy" value="LRU" checked> LRU</label>
+        <label><input type="checkbox" name="policy" value="LFU" checked> LFU</label>
+        <label><input type="checkbox" name="policy" value="FIFO" checked> FIFO</label>
+      </fieldset>
+      <div class="field-row">
+        <strong>Simulated costs</strong>
+        <label>Hit <input type="number" step="any" id="hit" value="1" required></label>
+        <label>Miss <input type="number" step="any" id="miss" value="10" required></label>
+        <label>Eviction <input type="number" step="any" id="eviction" value="0" required></label>
+        <button class="btn" id="run">Run experiment</button>
+      </div>
+    </form>
+    <p id="labStatus" role="alert"></p>
+    </div>
+    <p>Costs are simulated units per operation. A popularity shift creates two phases. Manual traces use literal keys.</p>
+  </section>
+  <section id="visualizer" hidden>
 <header class="hero">
   <div class="hero-text">
     <h1>LRU Cache Visualizer</h1>
-    <a href="#lab">Jump to workload experiments ↓</a>
     <p>Least Recently Used (LRU) evicts the item that has gone unused the longest. A hash map finds any key in O(1), and a doubly linked list orders keys from most to least recently used, so moving or removing a node is also O(1).</p>
   </div>
   <section class="stats" aria-label="Cache statistics">
@@ -24,7 +127,6 @@
   <button type="button" class="btn ghost reset-btn">Reset</button>
 </header>
 
-<main>
   <div class="two-col">
     <section class="card" aria-labelledby="h-op">
       <h2 id="h-op">Interactive cache</h2>
@@ -88,7 +190,7 @@
 
   <section class="card" aria-labelledby="h-hist">
     <h2 id="h-hist">Operation history</h2>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0">
       <table>
         <thead><tr><th>#</th><th>Operation</th><th>Key</th><th>Result</th><th>Status</th></tr></thead>
         <tbody id="histBody"></tbody>
@@ -108,7 +210,7 @@
       <button type="button" class="btn ghost" id="genBtn">Generate sample sequence</button>
     </div>
     <p id="perfMsg" class="message" role="status"></p>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0">
       <table>
         <thead><tr><th>Capacity</th><th>LRU hits</th><th>LRU misses</th><th>LRU evictions</th><th>LRU hit rate</th><th>LFU hit rate</th></tr></thead>
         <tbody id="perfBody"></tbody>
@@ -120,60 +222,8 @@
     <p id="compare" class="muted"></p>
     <p class="note">LFU here is a simplified comparison (evicts the lowest access count, ties broken by least recent use, O(n) eviction). It is separate from the main O(1) LRU engine.</p>
   </section>
-  <section id="lab" class="card" aria-labelledby="labTitle">
-    <h2 id="labTitle">Workload experiments</h2>
-    <p class="muted">Build one trace and replay it on independent caches. Each miss inserts the key. Cache contents carry across phases.</p>
-    <form id="settings">
-      <div class="field-row">
-        <label>Seed <input id="seed" type="number" value="2024" required></label>
-        <label>Key universe <input id="universe" type="number" value="12" required></label>
-        <label>Capacity <input id="capacity" type="number" value="2" required></label>
-        <label>Window <input id="windowSize" type="number" value="5" required></label>
-      </div>
-      <div id="phases"></div>
-      <div class="field-row">
-        <button class="btn ghost" type="button" id="addPhase">+ Add phase</button>
-        <button class="btn ghost" type="button" id="example">Load A A B C A example</button>
-      </div>
-      <fieldset class="caps"><legend>Policies · first selected is the baseline</legend>
-        <label><input type="checkbox" name="policy" value="LRU" checked> LRU</label>
-        <label><input type="checkbox" name="policy" value="LFU" checked> LFU</label>
-        <label><input type="checkbox" name="policy" value="FIFO" checked> FIFO</label>
-      </fieldset>
-      <div class="field-row">
-        <strong>Simulated costs</strong>
-        <label>Hit <input type="number" step="any" id="hit" value="1" required></label>
-        <label>Miss <input type="number" step="any" id="miss" value="10" required></label>
-        <label>Eviction <input type="number" step="any" id="eviction" value="0" required></label>
-        <button class="btn" id="run">Run experiment</button>
-      </div>
-    </form>
-    <p role="status" id="labStatus"></p>
-    <div id="results" hidden>
-      <details><summary>Request trace</summary><p id="trace"></p></details>
-      <h3>Overall comparison</h3>
-      <p class="muted" id="baseline"></p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Policy</th><th>Hits</th><th>Misses</th><th>Evictions</th><th>Hit rate</th><th>Δ points</th><th>Est. cost</th><th>Δ cost</th></tr></thead>
-        <tbody id="overall"></tbody>
-      </table></div>
-      <h3>Request timeline</h3>
-      <div class="field-row">
-        <label>Request <input id="position" type="range" min="1"></label>
-        <button class="btn ghost" id="nextDecision">Next eviction difference</button>
-        <button class="btn ghost" id="nextDiff">Next hit/miss difference</button>
-      </div>
-      <div aria-live="polite"><strong id="request"></strong><div id="events"></div></div>
-      <h3>Phase performance</h3>
-      <p class="muted" id="definition"></p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Phase</th><th>Policy</th><th>Hit rate</th><th>Hits</th><th>Misses</th><th>Evictions</th><th>Early misses</th><th>Recovery</th><th>Est. cost</th></tr></thead>
-        <tbody id="phaseStats"></tbody>
-      </table></div>
-    </div>
   </section>
 </main>
-<footer>DAA AAT project · LRU Cache with O(1) operations · HashMap + Doubly Linked List</footer>
 <script type="module" src="app.js"></script>
 <script type="module" src="src/lab.js"></script>
 </body>
