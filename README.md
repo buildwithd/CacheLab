@@ -1,4 +1,4 @@
-# CacheLab
+# CacheLab · Experiment Studio
 
 A browser lab for inspecting individual LRU operations and comparing LRU, LFU and FIFO on identical workloads. No backend, build step or application dependencies.
 
@@ -10,18 +10,40 @@ cd CacheLab
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open http://127.0.0.1:8000/ in a modern browser. Serve over HTTP for native JavaScript modules. Stop the server with Ctrl+C. For the Phase 2 review, switch to `feature/workload-replay` before launching.
+Open http://127.0.0.1:8000/ in a modern browser. Serve over HTTP for native JavaScript modules. Stop the server with Ctrl+C. For the Phase 3 review, switch to `feature/experiment-studio` before launching.
 
-- **Interactive LRU** accepts string GET/PUT operations at capacities 1–12. GET misses leave the cache unchanged. Run Demo at capacity 3 gives 3 hits, 2 misses, 2 evictions and 60% (GETs only). Step pauses playback and advances once. Reset cancels playback.
-- **Performance analyzer** compares LRU and LFU across capacities using a fixed sample or pasted keys.
-- **Workload experiments** compares selected policies at one capacity across phases. Both analyzers start empty and insert on misses. The experiment keeps cache state between phases. Editing settings hides previous results.
+## The workspace
+
+**Overview** opens a completed Mixed workload with 320 requests, seed 2024, capacity 6 and a 16-request rolling window. Each of four phases contains 80 requests. Change Presets to run another trace immediately. Rank by hit rate (higher wins), misses, evictions or estimated cost (lower wins). The comparison shows deltas against the first selected policy. All calculations run locally.
+
+**Workload Studio** edits a draft. Choose phases, policies and costs, then select Run experiment to replace the active results. Exports and Overview's Run experiment use the last completed configuration. Loading a preset or importing a file replaces the draft. A reload restores Mixed workload.
+
+**Decision Replay** shares the same selected request as Overview. Hover for a preview, click or tap to select, or focus the plot and use arrow keys, Page Up/Down and Home/End. Enter opens the selected request. The horizontal strip shows phases, diamonds mark differences in victims, and the green and rose rows show hits and misses. Curves restart at each phase. Inspect exact values in the tooltip or replay text. Select a phase in the table to see its first request. A miss links back to its recorded eviction. An eviction links forward only if that cache later misses on the same key.
+
+**Interactive Visualizer** preserves manual LRU GET and PUT at capacities 1–12. A GET miss leaves the cache unchanged. Run Demo at capacity 3 yields 3 hits, 2 misses, 2 evictions and 60% (GETs only). Step pauses playback and advances once. Reset cancels playback. Its separate performance analyzer compares LRU and LFU across capacities. Both analysis modes start empty and fill on misses.
+
+[Desktop](docs/desktop.png) · [Mobile](docs/mobile.png) · [Workload Studio](docs/studio.png) · [Decision Replay](docs/decisions.png)
+
+## Files and reproducibility
+
+Export configuration JSON for a small recipe, results JSON for the recipe plus trace, per-request events and summaries, or comparison CSV for one row per policy. CSV rates are percentages and costs are simulated units. Import accepts version 1 JSON exports or a bare configuration. Imported metrics are ignored. CacheLab validates the settings and reruns the trace before replacing the active experiment. No external AI or analytics service participates.
+
+```json
+{
+  "version": 1,
+  "config": {
+    "seed": 2024, "universe": 12, "capacity": 2, "window": 5,
+    "selected": ["LRU", "LFU", "FIFO"],
+    "costs": {"hit": 1, "miss": 10, "eviction": 0},
+    "phases": [{"pattern": "manual", "text": "A A B C A"}]
+  }
+}
+```
 
 ## Try two experiments
 
-1. Jump to workload experiments and choose **Load A A B C A example**. This resets settings to defaults and runs a manual trace with capacity 2. Request 4 misses everywhere. LRU and FIFO evict A, while LFU retains A (two uses) and evicts B (one use). At request 5 only LFU hits. Click the eviction link on a miss to inspect request 4. LRU and FIFO have 20% hits and 41 cost units each. LFU has 40% and 32 units.
-2. Reload for the default composition. Seed 2024, universe 12, capacity 2, window 5, all policies. Use 30 recurring hot requests over two keys followed by 60 sudden-shift requests with two keys per set. This yields three measured phases. LRU and FIFO each record 86 hits out of 90, LFU records 67. In the final phase LFU records 9 hits out of 30. Inspect request 63 and its link to request 62. This example describes one trace, with no general policy ranking implied.
-
-[Five-request replay](docs/replay.png) · [Phase comparison](docs/phases.png)
+1. Choose **A A B C A** from Presets and open Decision Replay. This resets settings to defaults and runs a manual trace with capacity 2. Request 4 misses everywhere. LRU and FIFO evict A, while LFU retains A (two uses) and evicts B (one use). At request 5 only LFU hits. Click the eviction link on a miss to inspect request 4. LRU and FIFO have 20% hits and 41 cost units each. LFU has 40% and 32 units.
+2. Choose the **Popularity shift** preset. Seed 2024, universe 12, capacity 2, window 5, all policies. Use 30 recurring hot requests over two keys followed by 60 sudden-shift requests with two keys per set. This yields three measured phases. LRU and FIFO each record 86 hits out of 90, LFU records 67. In the final phase LFU records 9 hits out of 30. Inspect request 63 and its link to request 62. This example describes one trace, with no general policy ranking implied.
 
 ## Workload rules
 
@@ -54,7 +76,11 @@ flowchart TD
   A --> D[src/demo.js]
   A --> L[src/lru.js]
   UI --> B[src/lab.js experiment controls and charts]
-  B --> W[src/workloads.js]
+  B --> E[src/experiment.js presets and file validation]
+  E --> W[src/workloads.js]
+  E --> R
+  B --> G[src/chart.js synchronized canvas]
+  B --> I[src/insights.js rankings and evidence]
   W -->|one ordered trace| R[src/replay.js]
   R -->|one run per policy| S[src/simulation.js]
   A --> S
@@ -65,7 +91,7 @@ flowchart TD
   F --> P
   Q --> P
   S -->|optional request callback| R
-  R -->|events and metrics| B
+  R -->|events and metrics| E
 ```
 
 Policies share positive safe integer capacity validation, counters, size, get, put and detached snapshot records for string entries. Only GET counts toward hit rate. LRU uses a Map and doubly linked list. LFU starts at one, counts hits and updates, breaks ties by oldest access and forgets evicted counts. FIFO uses Map insertion order. Reads and updates do not change its order. FIFO snapshots are oldest first. LRU and LFU snapshots are most recently used first.
@@ -83,10 +109,10 @@ python3 -m venv /tmp/cachelab-tests
 /tmp/cachelab-tests/bin/python tests/browser.py
 ```
 
-Append `--capture` to refresh the two Chromium screenshots. GitHub Actions runs both jobs on pushes and pull requests. Tests include the original 19,680 reference comparisons and 24,000 structural checks, FIFO queue comparisons, seeded phases, policy isolation, replay links, metric reconciliation, input limits and browser controls.
+Append `--capture` to refresh the four Chromium screenshots at 1440×1060 and 390×844. GitHub Actions runs both jobs on pushes and pull requests. Tests include the original 19,680 reference comparisons and 24,000 structural checks, FIFO queue comparisons, seeded phases, policy isolation, replay links, metric reconciliation, input limits, file round trips, evidence links, keyboard navigation and browser controls.
 
-## Future work
+## Scope and limitations
 
-A wider UI redesign, experiment export, automatic phase inference and automated failure classification remain future work. LFU has no aging. Network, distributed caches and multi-level caches are outside the model.
+Phase boundaries come from the configured workload. There is no automatic phase inference or failure classification. At high density multiple events share a pixel. Use the replay controls for individual requests. Browser tests cover Chrome/Chromium viewports and do not substitute for physical device or screen reader testing. LFU has no aging. Network, distributed caches and multi-level caches are outside the model.
 
 Developed by **Sudrita Deb** as part of [BuildWithD](https://github.com/buildwithd). Originated as an algorithms course project. [LinkedIn](https://www.linkedin.com/in/sudrita-deb/)
