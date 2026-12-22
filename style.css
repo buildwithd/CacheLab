@@ -70,3 +70,19 @@ th{color:var(--em-d);font-weight:700}
 .note{font-size:.88rem;padding:.6rem .8rem;border-left:4px solid var(--lfu);background:var(--bg);border-radius:6px;margin:.6rem 0 0}
 footer{text-align:center;color:var(--muted);font-size:.85rem;padding:0 1rem 2rem}
 @media(prefers-reduced-motion:reduce){.node{transition:none}}
+#lab select{font:inherit;border:1px solid var(--line);border-radius:9px;background:white;padding:.5rem;max-width:100%}
+#lab input[type=number]{width:6rem}
+#lab .field-row label{max-width:100%}
+#phases>div,#events article{background:var(--bg);border-radius:12px;padding:.8rem}
+#events{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:.75rem;margin-top:.75rem}
+#events article{border-top:4px solid var(--em);font-size:.94rem}
+#events article.miss{border-color:var(--red)}
+#events p{margin:.35rem 0}
+#lab{overflow-wrap:anywhere}
+#lab .table-wrap{max-height:36rem}
+#lab th{position:sticky;top:0;background:var(--card)}
+#lab meter{display:block;width:7rem;accent-color:var(--em)}
+#lab [hidden]{display:none}
+#position{vertical-align:middle;width:min(15rem,55vw);accent-color:var(--em)}
+#labStatus,a{color:var(--em-d)}
+#labStatus.error{color:var(--red)}
