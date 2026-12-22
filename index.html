@@ -10,15 +10,16 @@
 <header class="hero">
   <div class="hero-text">
     <h1>LRU Cache Visualizer</h1>
+    <a href="#lab">Jump to workload experiments ↓</a>
     <p>Least Recently Used (LRU) evicts the item that has gone unused the longest. A hash map finds any key in O(1), and a doubly linked list orders keys from most to least recently used, so moving or removing a node is also O(1).</p>
   </div>
   <section class="stats" aria-label="Cache statistics">
     <div class="stat"><span>Capacity</span><strong id="sCap">3</strong></div>
     <div class="stat"><span>Size</span><strong id="sSize">0</strong></div>
-    <div class="stat good"><span>Hits</span><strong id="sHits">0</strong></div>
-    <div class="stat bad"><span>Misses</span><strong id="sMiss">0</strong></div>
-    <div class="stat bad"><span>Evictions</span><strong id="sEvict">0</strong></div>
-    <div class="stat good"><span>Hit rate</span><strong id="sRate">—</strong></div>
+    <div class="stat good"><span>LRU hits</span><strong id="sHits">0</strong></div>
+    <div class="stat bad"><span>LRU misses</span><strong id="sMiss">0</strong></div>
+    <div class="stat bad"><span>LRU evictions</span><strong id="sEvict">0</strong></div>
+    <div class="stat good"><span>LRU hit rate</span><strong id="sRate">—</strong></div>
   </section>
   <button type="button" class="btn ghost reset-btn">Reset</button>
 </header>
@@ -109,7 +110,7 @@
     <p id="perfMsg" class="message" role="status"></p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Capacity</th><th>Hits</th><th>Misses</th><th>Evictions</th><th>LRU hit rate</th><th>LFU hit rate</th></tr></thead>
+        <thead><tr><th>Capacity</th><th>LRU hits</th><th>LRU misses</th><th>LRU evictions</th><th>LRU hit rate</th><th>LFU hit rate</th></tr></thead>
         <tbody id="perfBody"></tbody>
       </table>
     </div>
@@ -119,8 +120,61 @@
     <p id="compare" class="muted"></p>
     <p class="note">LFU here is a simplified comparison (evicts the lowest access count, ties broken by least recent use, O(n) eviction). It is separate from the main O(1) LRU engine.</p>
   </section>
+  <section id="lab" class="card" aria-labelledby="labTitle">
+    <h2 id="labTitle">Workload experiments</h2>
+    <p class="muted">Build one trace and replay it on independent caches. Each miss inserts the key. Cache contents carry across phases.</p>
+    <form id="settings">
+      <div class="field-row">
+        <label>Seed <input id="seed" type="number" value="2024" required></label>
+        <label>Key universe <input id="universe" type="number" value="12" required></label>
+        <label>Capacity <input id="capacity" type="number" value="2" required></label>
+        <label>Window <input id="windowSize" type="number" value="5" required></label>
+      </div>
+      <div id="phases"></div>
+      <div class="field-row">
+        <button class="btn ghost" type="button" id="addPhase">+ Add phase</button>
+        <button class="btn ghost" type="button" id="example">Load A A B C A example</button>
+      </div>
+      <fieldset class="caps"><legend>Policies · first selected is the baseline</legend>
+        <label><input type="checkbox" name="policy" value="LRU" checked> LRU</label>
+        <label><input type="checkbox" name="policy" value="LFU" checked> LFU</label>
+        <label><input type="checkbox" name="policy" value="FIFO" checked> FIFO</label>
+      </fieldset>
+      <div class="field-row">
+        <strong>Simulated costs</strong>
+        <label>Hit <input type="number" step="any" id="hit" value="1" required></label>
+        <label>Miss <input type="number" step="any" id="miss" value="10" required></label>
+        <label>Eviction <input type="number" step="any" id="eviction" value="0" required></label>
+        <button class="btn" id="run">Run experiment</button>
+      </div>
+    </form>
+    <p role="status" id="labStatus"></p>
+    <div id="results" hidden>
+      <details><summary>Request trace</summary><p id="trace"></p></details>
+      <h3>Overall comparison</h3>
+      <p class="muted" id="baseline"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Policy</th><th>Hits</th><th>Misses</th><th>Evictions</th><th>Hit rate</th><th>Δ points</th><th>Est. cost</th><th>Δ cost</th></tr></thead>
+        <tbody id="overall"></tbody>
+      </table></div>
+      <h3>Request timeline</h3>
+      <div class="field-row">
+        <label>Request <input id="position" type="range" min="1"></label>
+        <button class="btn ghost" id="nextDecision">Next eviction difference</button>
+        <button class="btn ghost" id="nextDiff">Next hit/miss difference</button>
+      </div>
+      <div aria-live="polite"><strong id="request"></strong><div id="events"></div></div>
+      <h3>Phase performance</h3>
+      <p class="muted" id="definition"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Phase</th><th>Policy</th><th>Hit rate</th><th>Hits</th><th>Misses</th><th>Evictions</th><th>Early misses</th><th>Recovery</th><th>Est. cost</th></tr></thead>
+        <tbody id="phaseStats"></tbody>
+      </table></div>
+    </div>
+  </section>
 </main>
 <footer>DAA AAT project · LRU Cache with O(1) operations · HashMap + Doubly Linked List</footer>
 <script type="module" src="app.js"></script>
+<script type="module" src="src/lab.js"></script>
 </body>
 </html>
