@@ -63,28 +63,49 @@ C is the cache capacity. These are algorithmic complexity statements, not measur
 ```bash
 git clone https://github.com/buildwithd/CacheLab.git
 cd CacheLab
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open `index.html` in a modern browser, or serve the directory with a local static server.
+Open http://127.0.0.1:8000/ in a modern browser. Native JavaScript modules need HTTP in most browsers. Any static server works. No build or package installation is required. Stop the server with Ctrl+C.
 
-```text
-index.html   Interface
-style.css    Layout and styling
-app.js       Cache implementation, simulation and visualization
-```
+| File | Responsibility |
+| --- | --- |
+| `index.html`, `style.css` | Interface and layout |
+| `app.js` | Browser controls, rendering, workload generation and validation |
+| `src/policy.js` | Shared contract, capacity validation and counters |
+| `src/lru.js`, `src/lfu.js` | Independent replacement policies |
+| `src/simulation.js` | Shared request loop and hit-rate calculation |
+| `src/demo.js` | Fixed commands shared by the UI and tests |
 
 Try the predefined demonstration with capacity 3. Its expected result is 3 hits, 2 misses, 2 evictions and a 60% hit rate (GET operations only).
 
-## Validation roadmap
+During automatic playback, Step stops the timer and advances once. Reset cancels playback. Manual cache changes are disabled while the timer runs. Editing analyzer inputs clears old results. More than 5,000 requests produces an error.
 
-- Extract policy engines into independently testable modules.
-- Assert eviction order, capacity bounds and linked-list consistency.
-- Compare all policies against fixed reference traces.
-- Publish reproducible experiments with per-phase hit rate, eviction count and estimated miss cost.
+## Engine and tests
+
+Run from the repository root with Node.js 24 (the CI version).
+
+```sh
+node --test
+```
+
+GitHub Actions runs the same command on pushes and pull requests. The suite checks the demo, detached snapshots, validation, LFU ties, 19,680 comparisons against an array model and 24,000 seeded LRU operations with structural checks. Browser controls are checked separately.
+
+Both policies accept a positive safe integer capacity. They expose `size`, `get(key)`, `put(key, val)`, and `snapshot()`. Snapshots copy entries in most-recent-first order for the app's string keys and values. Only GET increments hit or miss counts. LFU starts at frequency one and counts hits and updates as touches. Reinsertion starts a new count.
+
+```js
+import { LRUCache } from './src/lru.js';
+import { simulate } from './src/simulation.js';
+
+simulate(LRUCache, ['A', 'A'], 2); // one miss, one hit
+simulate(LRUCache, ['A', 'A'], 2, { fillOnMiss: false }); // two misses
+```
+
+Each simulation starts empty. Disabling fill leaves all misses unfilled. Interactive users can also insert items explicitly with PUT.
 
 ## Limitations
 
-The current analyzer accepts up to 5,000 requests and caches string keys and values. The LFU model is deliberately simplified, with no frequency aging. Network latency, multi-level caches and distributed caching are not modeled. No automated test suite or measured performance benchmark is currently published.
+The current analyzer accepts up to 5,000 requests and caches string keys and values. The LFU model is deliberately simplified, with no frequency aging. Network latency, multi-level caches and distributed caching are not modeled. No measured performance benchmark is currently published.
 
 ## Development
 

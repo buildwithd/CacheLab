@@ -1,74 +1,11 @@
-'use strict';
-/* ================= LRU core: HashMap (Map) + Doubly Linked List =================
-   Layout: head <-> [MRU] <-> ... <-> [LRU] <-> tail   (head/tail are sentinels)
-   Map gives O(1) key -> node lookup; the list keeps recency order.            */
-class Node {
-  constructor(key, val) { this.key = key; this.val = val; this.prev = null; this.next = null; }
-}
-class LRUCache {
-  constructor(capacity) {
-    this.capacity = capacity; this.map = new Map();
-    this.head = new Node(); this.tail = new Node();
-    this.head.next = this.tail; this.tail.prev = this.head;
-    this.hits = 0; this.misses = 0; this.evictions = 0;
-  }
-  get size() { return this.map.size; }
-  unlink(n) { n.prev.next = n.next; n.next.prev = n.prev; }          // O(1) detach
-  addFront(n) {                                                      // O(1) insert after head (MRU)
-    n.next = this.head.next; n.prev = this.head;
-    this.head.next.prev = n; this.head.next = n;
-  }
-  get(key) {
-    const n = this.map.get(key);
-    if (!n) { this.misses++; return { hit: false }; }
-    this.hits++; this.unlink(n); this.addFront(n);                   // hit: becomes MRU
-    return { hit: true, value: n.val };
-  }
-  put(key, val) {
-    const n = this.map.get(key);
-    if (n) { n.val = val; this.unlink(n); this.addFront(n); return { type: 'update', evicted: null }; }
-    let evicted = null;
-    if (this.size >= this.capacity) {                                // full: evict LRU = node before tail
-      const lru = this.tail.prev;
-      this.unlink(lru); this.map.delete(lru.key); this.evictions++;
-      evicted = { key: lru.key, val: lru.val };
-    }
-    const nn = new Node(key, val); this.map.set(key, nn); this.addFront(nn);
-    return { type: 'insert', evicted };
-  }
-  toArray() {                                                        // MRU -> LRU
-    const out = []; for (let n = this.head.next; n !== this.tail; n = n.next) out.push(n); return out;
-  }
-}
-
-/* ---- Simulations for the analyzer (cache-aside: GET, and PUT on a miss) ---- */
-const rateOf = (h, m) => (h + m ? 100 * h / (h + m) : 0);
-function simulateLRU(keys, cap) {
-  const c = new LRUCache(cap);
-  for (const k of keys) if (!c.get(k).hit) c.put(k, k);
-  return { hits: c.hits, misses: c.misses, evictions: c.evictions, rate: rateOf(c.hits, c.misses) };
-}
-// Simplified LFU for comparison only: evict lowest frequency, ties -> least recently used. O(n) eviction.
-function simulateLFU(keys, cap) {
-  const m = new Map(); let hits = 0, misses = 0, evictions = 0, t = 0;
-  for (const k of keys) {
-    t++; const e = m.get(k);
-    if (e) { hits++; e.f++; e.t = t; continue; }
-    misses++;
-    if (m.size >= cap) {
-      let v = null;
-      for (const [key, x] of m) if (!v || x.f < v.x.f || (x.f === v.x.f && x.t < v.x.t)) v = { key, x };
-      m.delete(v.key); evictions++;
-    }
-    m.set(k, { f: 1, t });
-  }
-  return { hits, misses, evictions, rate: rateOf(hits, misses) };
-}
+import { LRUCache } from './src/lru.js';
+import { LFUCache } from './src/lfu.js';
+import { rateOf, simulate } from './src/simulation.js';
+import { DEMO } from './src/demo.js';
 
 /* ================= UI ================= */
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const DEMO = ['PUT A 1', 'PUT B 2', 'PUT C 3', 'GET A', 'PUT D 4', 'GET B', 'PUT C 30', 'GET D', 'PUT E 5', 'GET A', 'GET C'];
 let cache = new LRUCache(3), hist = [], opNo = 0, demoPos = 0, timer = null, lastHl = {}, lastSteps = [];
 
 function say(msg, err) { const m = $('message'); m.textContent = msg; m.className = 'message' + (err ? ' error' : ''); return false; }
@@ -78,8 +15,18 @@ function readCapacity() {
   if (!Number.isInteger(v) || v < 1 || v > 12) { say('Capacity must be a whole number from 1 to 12.', true); return null; }
   return v;
 }
+function setPlaying(playing) {
+  for (const id of ['runDemo', 'getBtn', 'putBtn', 'capBtn', 'capInput', 'clearHist']) {
+    $(id).disabled = playing;
+  }
+}
+function stopDemo() {
+  clearInterval(timer);
+  timer = null;
+  setPlaying(false);
+}
 function resetAll(cap) {
-  clearInterval(timer); timer = null; $('runDemo').disabled = false;
+  stopDemo();
   cache = new LRUCache(cap); hist = []; opNo = 0; demoPos = 0; lastHl = {}; lastSteps = [];
   $('capInput').value = cap; say('Cache reset.'); render();
 }
@@ -125,7 +72,7 @@ function render() {
   $('sHits').textContent = cache.hits; $('sMiss').textContent = cache.misses; $('sEvict').textContent = cache.evictions;
   $('sRate').textContent = total ? rateOf(cache.hits, cache.misses).toFixed(1) + '%' : '—';
 
-  const chain = $('chain'), nodes = cache.toArray(); chain.replaceChildren();
+  const chain = $('chain'), nodes = cache.snapshot(); chain.replaceChildren();
   nodes.forEach((n, i) => {
     if (i) chain.append(el('span', 'link', '⇄'));
     const d = el('div', 'node' + (lastHl.moved === n.key ? ' moved' : '') + (lastHl.inserted === n.key ? ' inserted' : ''));
@@ -155,13 +102,13 @@ function render() {
 
 /* ---- Demo ---- */
 function stepDemo() {
-  if (demoPos >= DEMO.length) { clearInterval(timer); timer = null; $('runDemo').disabled = false; say('Demo finished. Press Run Demo or Reset to start again.'); return false; }
+  if (demoPos >= DEMO.length) { stopDemo(); say('Demo finished. Press Run Demo or Reset to start again.'); return false; }
   if (demoPos === 0 && (cache.capacity !== 3 || opNo)) resetAll(3);
   const [op, k, v] = DEMO[demoPos++].split(' '); exec(op, k, v); return true;
 }
 function runDemo() {
-  resetAll(3); $('runDemo').disabled = true;
-  timer = setInterval(() => { if (!stepDemo()) { clearInterval(timer); timer = null; $('runDemo').disabled = false; } }, 900);
+  resetAll(3); setPlaying(true);
+  timer = setInterval(stepDemo, 900);
 }
 
 /* ---- Performance analyzer ---- */
@@ -187,14 +134,22 @@ function drawChart(rows) {
     mk('text', { x: cx, y: H - 10, class: 'axis', 'text-anchor': 'middle' }, 'cap ' + r.cap);
   });
 }
+function clearAnalysis() {
+  for (const id of ['perfBody', 'chart', 'compare', 'perfMsg']) $(id).replaceChildren();
+}
+$('seq').addEventListener('input', clearAnalysis);
+$('capChecks').addEventListener('change', clearAnalysis);
+
 function analyze() {
-  const keys = $('seq').value.split(/[\s,]+/).filter(Boolean).slice(0, 5000);
+  clearAnalysis();
+  const keys = $('seq').value.split(/[\s,]+/, 5003).filter(Boolean);
   const caps = [...document.querySelectorAll('#capChecks input:checked')].map(c => Number(c.value));
   const msg = $('perfMsg'); msg.className = 'message error';
+  if (keys.length > 5000) { msg.textContent = 'Enter at most 5,000 requests. No analysis was run.'; return; }
   if (!keys.length) { msg.textContent = 'Enter at least one request key, or generate a sample sequence.'; return; }
   if (!caps.length) { msg.textContent = 'Select at least one capacity.'; return; }
   msg.className = 'message'; msg.textContent = `Simulated ${keys.length} requests (${new Set(keys).size} distinct keys) at ${caps.length} capacities.`;
-  const rows = caps.map(cap => ({ cap, lru: simulateLRU(keys, cap), lfu: simulateLFU(keys, cap) }));
+  const rows = caps.map(cap => ({ cap, lru: simulate(LRUCache, keys, cap), lfu: simulate(LFUCache, keys, cap) }));
   const body = $('perfBody'); body.replaceChildren();
   rows.forEach(r => {
     const tr = el('tr'); tr.append(el('td', '', r.cap), el('td', '', r.lru.hits), el('td', '', r.lru.misses), el('td', '', r.lru.evictions),
@@ -214,10 +169,10 @@ CAPS.forEach(c => {
 $('getBtn').onclick = () => { if (exec('GET', $('keyInput').value)) $('keyInput').select(); };
 $('putBtn').onclick = () => exec('PUT', $('keyInput').value, $('valInput').value);
 $('capBtn').onclick = () => { const c = readCapacity(); if (c) resetAll(c); };
-document.querySelectorAll('.reset-btn').forEach(b => b.onclick = () => { const c = readCapacity(); resetAll(c || cache.capacity); });
+document.querySelectorAll('.reset-btn').forEach(b => b.onclick = () => { const c = readCapacity(); if (c) resetAll(c); });
 $('clearHist').onclick = () => { hist = []; render(); };
 $('runDemo').onclick = runDemo;
-$('stepDemo').onclick = () => { clearInterval(timer); timer = null; $('runDemo').disabled = false; stepDemo(); };
+$('stepDemo').onclick = () => { stopDemo(); stepDemo(); };
 $('analyzeBtn').onclick = analyze;
 $('genBtn').onclick = () => { generateSeq(); analyze(); };
 ['keyInput', 'valInput'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('putBtn').click(); }));
